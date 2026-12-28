@@ -1,4 +1,4 @@
-"""Fetch every plot record for every sheet in ``raw/villages.parquet``.
+"""Probe integer plot numbers for every sheet in ``raw/villages.parquet``.
 
 The portal has no call that lists the plots on a sheet; the map finds them by
 click. So the crawl walks plot numbers upward from 1. Khasra numbers are
@@ -13,14 +13,14 @@ finished Nagaur sheets the largest gap inside a sheet's numbering had median
 requests on every sheet, 16% of all requests. Instead, after ``--probe-after``
 consecutive misses the crawl probes ahead at doubling offsets (20, 40, 80,
 160, 320, 640 past the current number). A hit resumes the walk; six misses
-end the sheet. That is 26 requests where 60 were, and it reaches 660 numbers
-past the last hit where the old rule reached 60.
+end the sheet only beyond the last known number. That is 26 requests where 60
+were, and it reaches 660 numbers past the last hit.
 
-Every hit carries ``ownerplots``, the other plot numbers on the same khata.
-Those share the owner block by construction, so they are recorded as
+The crawl assumes numbers listed in ``ownerplots`` share the khata and
+the full owner block. It records them as
 ``via`` the plot that named them rather than fetched, which cuts the request
 count from the number of plots to roughly the number of khatas plus the
-misses. The parse expands them back to one row per plot.
+misses. The parse expands them back to one row per co-owner per plot.
 
 Checkpointing is per sheet, appended to ``raw/plots/<giscode>.jsonl.gz``, one
 line per plot number tried: ``ok`` true with the portal's JSON, ``ok`` false
@@ -183,6 +183,9 @@ def crawl_sheet(
 
     A portal failure is checkpointed before it propagates to the caller.
 
+    Raises:
+        ValueError: A named integer lacks a successful record.
+
     Args:
         session: Portal session to fetch with.
         giscode: The sheet to crawl.
@@ -199,7 +202,8 @@ def crawl_sheet(
     if done:
         return 0, hits
     tried = 0
-    known = set(via)
+    # A named plot can fall between probes, including after a restart.
+    last_named = max((int(p) for p in via if int(p) <= max_plot), default=0)
     probed: set[int] = set()
     answered: dict[int, bool] = {}
     if path.exists():
@@ -214,7 +218,7 @@ def crawl_sheet(
 
         def fetch(plot: int) -> bool:
             """Fetch one plot number, checkpoint it, and say whether it exists."""
-            nonlocal tried, hits, last_hit
+            nonlocal tried, hits, last_hit, last_named
             if plot in answered:
                 return answered[plot]
             record: dict[str, Any] = {
@@ -222,9 +226,9 @@ def crawl_sheet(
                 "plotno": str(plot),
                 "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
             }
-            if str(plot) in known:
+            if str(plot) in via:
                 hits += 1
-                record.update(ok=True, via=via.get(str(plot)))
+                record.update(ok=True, via=via[str(plot)])
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
                 fh.flush()
                 answered[plot] = True
@@ -244,7 +248,8 @@ def crawl_sheet(
                 last_hit = max(last_hit, plot)
                 record.update(ok=True, data=data)
                 for other in integer_plots(data.get("ownerplots")) - {str(plot)}:
-                    known.add(other)
+                    if int(other) <= max_plot:
+                        last_named = max(last_named, int(other))
                     via.setdefault(other, str(plot))
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
             fh.flush()
@@ -261,7 +266,7 @@ def crawl_sheet(
                 misses = 0
                 continue
             misses += 1
-            if misses < probe_after:
+            if plot < last_named or misses < probe_after:
                 continue
             # A run of misses: is there anything further on, or is this the end?
             found = None
@@ -277,6 +282,9 @@ def crawl_sheet(
                     continue
                 break
             misses = 0
+        unresolved = via.keys() - {str(p) for p, ok in answered.items() if ok}
+        if unresolved:
+            raise ValueError(f"{giscode}: unresolved ownerplots {sorted(unresolved)}")
         fh.write(json.dumps({"giscode": giscode, "done": True, "high": plot}) + "\n")
     return tried, hits
 

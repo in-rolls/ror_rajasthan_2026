@@ -240,3 +240,41 @@ def test_new_distant_probe_hit_prevents_early_completion(plots_dir):
     saved = records(plots_dir / "g.jsonl.gz")
     answered = {int(row["plotno"]) for row in saved if "plotno" in row}
     assert set(range(1, 351)) <= answered
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_named_plot_past_miss_run(plots_dir, restart):
+    class Holding(FakeSession):
+        def plot_info(self, giscode, plotno):
+            data = super().plot_info(giscode, plotno)
+            if data:
+                data["ownerplots"] = "['1', '22', '23/1']"
+            return data
+
+    session = Holding({1, 22})
+    if restart:
+        session.fail_at = 3
+        with pytest.raises(PortalError):
+            crawl_sheet(session, "g", 20, 100)
+        session.fail_at = None
+    assert crawl_sheet(session, "g", 20, 100)[1] == 2
+    saved = records(plots_dir / "g.jsonl.gz")
+    assert [(r["plotno"], r.get("via")) for r in saved if r.get("ok")] == [
+        ("1", None),
+        ("22", "1"),
+    ]
+    assert 22 not in session.asked
+    assert saved[-1]["done"]
+
+
+@pytest.mark.parametrize("other", [1, 101])
+def test_unresolved_reference_prevents_completion(plots_dir, other):
+    class Holding(FakeSession):
+        def plot_info(self, giscode, plotno):
+            if plotno == "2":
+                return {"ownerplots": ["2", str(other)]}
+            return None
+
+    with pytest.raises(ValueError, match="unresolved"):
+        crawl_sheet(Holding({2}), "g", 20, 100)
+    assert not read_progress(plots_dir / "g.jsonl.gz")[1]
