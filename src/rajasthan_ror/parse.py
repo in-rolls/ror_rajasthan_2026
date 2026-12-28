@@ -169,7 +169,7 @@ def rows_from_record(
     """Owner rows for one fetched record.
 
     A ``via`` record, one known only from another plot's ``ownerplots``,
-    borrows that plot's data from ``by_plot``.
+    borrows the owner block and khata only. Its ID and area are unobserved.
 
     Args:
         record: One checkpoint line as written by :mod:`rajasthan_ror.plots`.
@@ -183,7 +183,8 @@ def rows_from_record(
     if not record.get("ok"):
         return []
     data = record.get("data")
-    if data is None and record.get("via") and by_plot:
+    direct = data is not None
+    if not direct and record.get("via") and by_plot:
         data = by_plot.get(record["via"])
     if not data:
         return []
@@ -191,9 +192,9 @@ def rows_from_record(
     base = {
         "giscode": record["giscode"],
         "plotno": record["plotno"],
-        "plotid": data.get("plotid"),
+        "plotid": data.get("plotid") if direct else None,
         "khata": parsed["khata"],
-        "area_ha": parsed["area_ha"],
+        "area_ha": parsed["area_ha"] if direct else None,
         "n_owners": len(parsed["owners"]),
         "via": record.get("via"),
     }

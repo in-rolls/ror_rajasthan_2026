@@ -131,3 +131,14 @@ def test_metadata_and_government_lines_end_owner_continuations():
     assert owners[0] == split_owner(RURAL)
     assert owners[1]["name"] == "राज. सरकार"
     assert owners[1]["owner_seq"] is None
+
+
+def test_only_direct_plot_has_id_and_area():
+    data = {"plotid": 101, "info": "क्षेत्रफल : 1.5\nखाता संख्या : 9\n1.) X"}
+    base = {"ok": True, "giscode": "g"}
+    (direct,) = rows_from_record({**base, "plotno": "1", "data": data})
+    (inferred,) = rows_from_record({**base, "plotno": "2", "via": "1"}, {"1": data})
+    assert (direct["plotid"], direct["area_ha"]) == (101, 1.5)
+    assert inferred["name"] == direct["name"] == "X"
+    assert inferred["khata"] == direct["khata"] == "9"
+    assert (inferred["plotid"], inferred["area_ha"]) == (None, None)

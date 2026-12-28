@@ -109,10 +109,15 @@ def inspect_sheet(path: Path, expected: set[str]) -> dict:
     if done and not last.get("done"):
         issues["done_not_last"] += 1
     if done and successful:
+        named = set().union(*sources.values())
+        issues["missing_ownerplots"] += len(named - successful)
         holes = set(range(1, max(map(int, successful)) + 1)) - set(map(int, answered))
         issues["unvisited_numbers_before_last_hit"] += len(holes)
     return {
-        "done": done and bool(last.get("done")) and not issues["unreadable_tail"],
+        "done": done
+        and bool(last.get("done"))
+        and not issues["unreadable_tail"]
+        and not issues["missing_ownerplots"],
         "active": active,
         "latest_record": latest,
         "counts": dict(counts),

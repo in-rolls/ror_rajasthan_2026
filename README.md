@@ -1,7 +1,7 @@
 # Rajasthan Record of Rights 2026
 
-Khatedar name, father's or husband's name, **jati** and residence for every
-integer-numbered plot on Rajasthan's digitized cadastre, scraped from the
+Khatedar name, father's or husband's name, **jati** and residence for
+integer-numbered plots found on Rajasthan's digitized cadastre, scraped from the
 state's Bhu-Naksha map portal at <https://bhunaksha.rajasthan.gov.in>. Built
 to give a name-to-caste corpus for a state that has no caste census and whose
 public caste-linked name data otherwise stops at SC / ST / OBC / General.
@@ -42,9 +42,9 @@ records describes owners of agricultural land, not the population.
 
 **Integer plot numbers only.** Subdivided khasras are written `1256/287` on
 the nakal and the portal has not answered to that form under any spelling
-tried. The crawl walks integers and stops after a run of misses, so a sheet's
-slashed plots are missing. In the one sheet walked end to end, 283 of the
-first 300 integers existed.
+tried. The crawl probes ahead after a run of misses. An unlisted integer
+between probes can go undetected, and slashed plots are excluded. In the one
+sheet walked end to end, 283 of the first 300 integers existed.
 
 ## Handling
 
@@ -58,14 +58,21 @@ first 300 integers existed.
   the same function; nothing reaches the server.
 - **The server serializes.** One session sees 0.5 to 3 seconds per request;
   eight parallel sessions together reach about 1.5 requests a second, so
-  workers do not multiply throughput. Every hit lists the other plots on the
-  same khata (`ownerplots`), and those are recorded as `via` the plot that
-  named them rather than fetched, which brings the request count down from
-  plots to roughly khatas.
+  workers do not multiply throughput. The crawl assumes plots named in
+  `ownerplots` share the same khata and full owner block. It records these
+  as `via` the plot that named them, which brings the request count down
+  from plots to roughly khatas. Treat those owners as inferred.
+  Their `plotid` and `area_ha` are null because the source describes another
+  plot. Reparse old checkpoints before using these fields. Count area once
+  per directly observed sheet and plot, even when there are several owners.
 
 The crawl is resumable per sheet. A plot number that yields nothing is
 written with `ok` false so the tail of a sheet can be told from a gap, and a
-sheet is only marked `done` after the miss run.
+sheet is marked `done` when probing ends or the plot limit is reached and
+every named integer has a successful record. A reference beyond the limit or
+one contradicted by a saved miss leaves the sheet open for review. A fresh
+health audit flags old completed sheets missing named plots as
+`missing_ownerplots` for the checkpoint repair below.
 
 ## Provenance and vintage
 

@@ -53,6 +53,7 @@ def main() -> None:
     report = json.loads(Path("logs/crawl-health.json").read_text())
     repairable = {
         "duplicate_answer",
+        "missing_ownerplots",
         "records_after_done",
         "unresolved_via",
         "via_not_in_ownerplots",

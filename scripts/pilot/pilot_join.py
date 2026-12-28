@@ -114,6 +114,11 @@ def load_owners(giscodes: list[str]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def sheet_count(owners: pd.DataFrame, field: str) -> int:
+    """Plot and account numbers can repeat across sheets and co-owners."""
+    return owners.groupby("giscode")[field].nunique().sum()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--top", type=int, default=6)
@@ -132,8 +137,8 @@ def main() -> None:
     own = load_owners(m["giscode"].tolist())
     own.to_parquet(OUT / "owners.parquet", index=False)
     print(
-        f"\nowner rows {len(own)}, plots {own['plotno'].nunique()}, "
-        f"khatas {own['khata'].nunique()}"
+        f"\nowner rows {len(own)}, plots {sheet_count(own, 'plotno')}, "
+        f"khatas {sheet_count(own, 'khata')}"
     )
     print("jati filled:", f"{own['jati'].notna().mean():.1%}")
     cat = own["jati"].map(lambda j: categorise(j)[0])

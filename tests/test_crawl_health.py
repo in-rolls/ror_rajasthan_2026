@@ -85,3 +85,13 @@ def test_census_parses_records_beyond_twentieth(tmp_path):
     counts = inspect_sheet(path, {"g"})["counts"]
     assert counts["audited_direct_records"] == counts["direct"] == 25
     assert counts["audited_records_without_owners"] == 25
+
+
+def test_audit_detects_missing_named_plot_in_finished_sheet(tmp_path):
+    path = tmp_path / "g.jsonl.gz"
+    with gzip.open(path, "wt") as stream:
+        stream.write(json.dumps(row(1, data={"ownerplots": ["1", "22"]})) + "\n")
+        stream.write(json.dumps({"giscode": "g", "done": True}) + "\n")
+    result = inspect_sheet(path, {"g"})
+    assert result["issues"]["missing_ownerplots"] == 1
+    assert not result["done"]
